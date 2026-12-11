@@ -1,0 +1,65 @@
+{
+  "expo": {
+    "name": "Travel Journal",
+    "slug": "travel-journal",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sadeeshan.traveljournal",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take photos for your journal entries.",
+        "NSPhotoLibraryUsageDescription": "Choose photos for your journal entries.",
+        "NSLocationWhenInUseUsageDescription": "Pin the place where a memory happened."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.sadeeshan.traveljournal",
+      
+
+
+      
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "traveljournal",
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos for your journal entries.",
+          "cameraPermission": "Take photos for your journal entries."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Pin the place where a memory happened."
+        }
+      ],
+      "expo-notifications",
+      "expo-font",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "53fad07c-23eb-4152-99f0-51d84f564432"
+      }
+    }
+  }
+}
