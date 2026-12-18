@@ -5,6 +5,7 @@ import {
   Keyboard,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Button from './Button';
 import LeafletMap, { LeafletMapHandle } from './LeafletMap';
 import { Place } from '../types';
-import { Coords, getCurrentPlace, placeFromCoords, searchPlace } from '../services/locationService';
+import { Coords, PlaceResult, getCurrentPlace, placeFromCoords, searchPlaces } from '../services/locationService';
 import { useTheme } from '../context/ThemeContext';
 import { showLocationAlert } from '../utils/locationAlert';
 import { Palette, radius, shadow } from '../theme';
@@ -35,14 +36,17 @@ export default function LocationPickerModal({ visible, initial, onClose, onConfi
   const [selected, setSelected] = useState<Coords | null>(null);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState<PlaceResult[]>([]);
   const [locating, setLocating] = useState(false);
   const [confirming, setConfirming] = useState(false);
+
 
 
   useEffect(() => {
     if (visible) {
       setSelected(initial ? { latitude: initial.latitude, longitude: initial.longitude } : null);
       setQuery('');
+      setResults([]);
     }
   }, [visible, initial]);
 
@@ -55,18 +59,25 @@ export default function LocationPickerModal({ visible, initial, onClose, onConfi
     if (!query.trim()) return;
     Keyboard.dismiss();
     setSearching(true);
+    setResults([]);
     try {
-      const found = await searchPlace(query.trim());
-      if (!found) {
-        Alert.alert('Not found', 'Could not find that place. Try a different name or tap on the map.');
+      const found = await searchPlaces(query.trim());
+      if (found.length === 0) {
+        Alert.alert('Not found', 'No place matched that name. Try a different spelling, or tap on the map to drop a pin.');
       } else {
-        showPin(found, 14);
+        setResults(found);
       }
     } catch {
-      Alert.alert('Search failed', 'Check your internet connection or tap on the map instead.');
+      Alert.alert('Search failed', 'Check your internet connection, or tap on the map to drop a pin instead.');
     } finally {
       setSearching(false);
     }
+  };
+
+  const onChooseResult = (r: PlaceResult) => {
+    setResults([]);
+    setQuery(r.name);
+    showPin({ latitude: r.latitude, longitude: r.longitude }, 16);
   };
 
   const onUseMyLocation = async () => {
@@ -131,9 +142,36 @@ export default function LocationPickerModal({ visible, initial, onClose, onConfi
             initialPin={initial ? { latitude: initial.latitude, longitude: initial.longitude } : null}
             onPick={(c) => {
               Keyboard.dismiss();
+              setResults([]);
               setSelected(c);
             }}
           />
+
+          {results.length > 0 && (
+            <View style={styles.results}>
+              <ScrollView keyboardShouldPersistTaps="handled">
+                {results.map((r, i) => (
+                  <Pressable
+                    key={r.id}
+                    onPress={() => onChooseResult(r)}
+                    style={[styles.resultRow, i > 0 && styles.resultBorder]}
+                  >
+                    <Ionicons name="location-outline" size={20} color={colors.primary} />
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={styles.resultName} numberOfLines={1}>
+                        {r.name}
+                      </Text>
+                      {!!r.subtitle && (
+                        <Text style={styles.resultSub} numberOfLines={1}>
+                          {r.subtitle}
+                        </Text>
+                      )}
+                    </View>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          )}
 
           {!selected && (
             <View style={styles.hint} pointerEvents="none">
@@ -199,5 +237,21 @@ const makeStyles = (colors: Palette) =>
       justifyContent: 'center',
       ...shadow,
     },
+    results: {
+      position: 'absolute',
+      top: 8,
+      left: 16,
+      right: 16,
+      maxHeight: 300,
+      backgroundColor: colors.card,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...shadow,
+    },
+    resultRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 12 },
+    resultBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+    resultName: { fontSize: 15, fontWeight: '600', color: colors.text },
+    resultSub: { fontSize: 12, color: colors.muted, marginTop: 2 },
     footer: { padding: 16 },
   });

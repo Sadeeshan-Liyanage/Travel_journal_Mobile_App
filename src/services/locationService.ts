@@ -1,29 +1,26 @@
 import * as Location from 'expo-location';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Place } from '../types';
+import { encodePlusCode, shortPlusCode } from '../utils/plusCode';
 
 export interface Coords {
   latitude: number;
   longitude: number;
 }
 
-/** Turns coordinates into a Place with a readable address (address may be null when offline). */
-export async function placeFromCoords(latitude: number, longitude: number): Promise<Place> {
-  let address: string | null = null;
-  try {
-    const [geo] = await Location.reverseGeocodeAsync({ latitude, longitude });
-    if (geo) {
-      address =
-        [geo.name ?? geo.street, geo.city ?? geo.subregion, geo.country].filter(Boolean).join(', ') || null;
-    }
-  } catch {
-    // Reverse geocoding can fail offline; coordinates are still saved.
-  }
-  return { latitude, longitude, address };
+
+export interface PlaceResult extends Coords {
+  id: string;
+  name: string;
+  subtitle: string;
 }
+
+
+
 
 export type LocationErrorCode = 'permission' | 'blocked' | 'services-off' | 'unavailable';
 
-/** Error with a code, so screens can show the right help (e.g. an "Open settings" button). */
+
 export class LocationError extends Error {
   code: LocationErrorCode;
   constructor(code: LocationErrorCode, message: string) {
@@ -32,89 +29,58 @@ export class LocationError extends Error {
   }
 }
 
+
+const appName = () =>
+  Constants.executionEnvironment === ExecutionEnvironment.StoreClient ? 'Expo Go' : 'Travel Journal';
+
 async function ensurePermission() {
   let perm = await Location.getForegroundPermissionsAsync();
   if (!perm.granted && perm.canAskAgain) {
     perm = await Location.requestForegroundPermissionsAsync();
   }
-  if (!perm.granted) {
-    throw perm.canAskAgain
-      ? new LocationError('permission', 'Location permission was not given. Please allow it to use this feature.')
-      : new LocationError('blocked', 'Location permission is blocked for this app. Open Settings and allow Location.');
-  }
+  return perm;
 }
 
 const withTimeout = <T,>(promise: Promise<T>, ms: number) =>
   Promise.race<T>([promise, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
 
-/** Asks for permission if needed, checks GPS is on, then returns the phone's position. */
-export async function getCurrentCoords(): Promise<Coords> {
-  await ensurePermission();
 
-  if (!(await Location.hasServicesEnabledAsync())) {
+export async function getCurrentCoords(): Promise<Coords> {
+  const perm = await ensurePermission();
+
+  if (perm.granted && !(await Location.hasServicesEnabledAsync())) {
     throw new LocationError('services-off', 'Location (GPS) is turned off on your phone. Turn it on and try again.');
   }
 
   try {
+
     const pos = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), 15000);
     return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
   } catch {
-    // fall back to the last position the phone knows about
-    const last = await Location.getLastKnownPositionAsync();
-    if (last) return { latitude: last.coords.latitude, longitude: last.coords.longitude };
+    try {
+      const last = await Location.getLastKnownPositionAsync();
+      if (last) return { latitude: last.coords.latitude, longitude: last.coords.longitude };
+    } catch {
+
+    }
+    if (!perm.granted) {
+      const details = `(status: ${perm.status}, can ask again: ${perm.canAskAgain ? 'yes' : 'no'})`;
+      throw perm.canAskAgain
+        ? new LocationError('permission', `Location permission was not given. Please allow it. ${details}`)
+        : new LocationError(
+            'blocked',
+            `Location is blocked for "${appName()}". Open Settings, then Permissions, then Location, and allow it for "${appName()}". ${details}`,
+          );
+    }
     throw new LocationError('unavailable', 'Could not get your position. Check that GPS is on and try again.');
   }
 }
 
-export async function getCurrentPlace(): Promise<Place> {
-  const c = await getCurrentCoords();
-  return placeFromCoords(c.latitude, c.longitude);
-}
 
-const SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
-// The public OpenStreetMap search service asks every app to identify itself.
-const USER_AGENT = 'TravelJournal/1.0 (student coursework app)';
 
-/** Place search through OpenStreetMap Nominatim: free, no API key. */
-async function searchWithNominatim(query: string): Promise<Coords | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
-  try {
-    const res = await fetch(`${SEARCH_URL}?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`, {
-      headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en' },
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Search failed (${res.status})`);
-    const data = (await res.json()) as { lat: string; lon: string }[];
-    if (data.length === 0) return null;
-    return { latitude: parseFloat(data[0].lat), longitude: parseFloat(data[0].lon) };
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
-/**
- * Finds coordinates for a typed place name, e.g. "Sigiriya". Returns null when nothing is found.
- * Uses OpenStreetMap first; if that fails (offline, server busy) it tries the phone's own geocoder.
- */
-export async function searchPlace(query: string): Promise<Coords | null> {
-  try {
-    return await searchWithNominatim(query);
-  } catch (firstError) {
-    try {
-      const results = await Location.geocodeAsync(query);
-      if (results.length === 0) return null;
-      return { latitude: results[0].latitude, longitude: results[0].longitude };
-    } catch {
-      throw firstError;
-    }
-  }
-}
 
-/**
- * For the "distance from me" feature. With ask=false it stays silent and returns null when
- * permission has not been granted yet; with ask=true it shows the permission prompt.
- */
+
 export async function getCoordsIfAllowed(ask = false): Promise<Coords | null> {
   if (!ask) {
     const perm = await Location.getForegroundPermissionsAsync();
@@ -122,3 +88,160 @@ export async function getCoordsIfAllowed(ask = false): Promise<Coords | null> {
   }
   return getCurrentCoords();
 }
+
+
+
+
+
+const NOMINATIM = 'https://nominatim.openstreetmap.org';
+const PHOTON = 'https://photon.komoot.io/api/';
+
+
+
+const HEADERS = { 'User-Agent': 'TravelJournal/1.0 (student coursework app)', 'Accept-Language': 'en' };
+
+async function fetchJson<T>(url: string, timeoutMs = 10000): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { headers: HEADERS, signal: controller.signal });
+    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface Locality {
+  locality?: string;
+  country?: string;
+}
+
+
+
+async function lookupLocality(latitude: number, longitude: number): Promise<Locality> {
+  try {
+    const data = await fetchJson<{ address?: Record<string, string> }>(
+      `${NOMINATIM}/reverse?format=jsonv2&zoom=16&addressdetails=1&lat=${latitude}&lon=${longitude}`,
+    );
+    const a = data.address ?? {};
+    const locality =
+      a.village || a.hamlet || a.town || a.city || a.suburb || a.neighbourhood || a.city_district || a.municipality || a.county;
+    if (locality || a.country) return { locality, country: a.country };
+  } catch {
+
+
+  }
+  try {
+    const [geo] = await Location.reverseGeocodeAsync({ latitude, longitude });
+    if (geo) return { locality: geo.city ?? geo.district ?? geo.subregion ?? undefined, country: geo.country ?? undefined };
+  } catch {
+
+
+  }
+  return {};
+}
+
+
+
+export async function placeFromCoords(latitude: number, longitude: number): Promise<Place> {
+  const { locality, country } = await lookupLocality(latitude, longitude);
+  const rest = [locality, country].filter(Boolean).join(', ');
+  const address = rest ? `${shortPlusCode(latitude, longitude)}, ${rest}` : encodePlusCode(latitude, longitude, 11);
+  return { latitude, longitude, address };
+}
+
+export async function getCurrentPlace(): Promise<Place> {
+  const c = await getCurrentCoords();
+  return placeFromCoords(c.latitude, c.longitude);
+}
+
+
+
+
+
+
+
+const BIAS = { lat: 7.8731, lon: 80.7718 };
+
+interface PhotonFeature {
+  geometry: { coordinates: [number, number] };
+  properties: {
+    osm_id?: number;
+    osm_type?: string;
+    name?: string;
+    street?: string;
+    locality?: string;
+    district?: string;
+    city?: string;
+    county?: string;
+    state?: string;
+    country?: string;
+  };
+}
+
+
+
+async function searchPhoton(query: string): Promise<PlaceResult[]> {
+  const data = await fetchJson<{ features: PhotonFeature[] }>(
+    `${PHOTON}?q=${encodeURIComponent(query)}&limit=8&lang=en&lat=${BIAS.lat}&lon=${BIAS.lon}`,
+  );
+  return data.features.map((f, i) => {
+    const p = f.properties;
+    const name = p.name || p.street || query;
+    const parts = [p.locality, p.district, p.city, p.county, p.state, p.country].filter(
+      (v, idx, all): v is string => !!v && v !== name && all.indexOf(v) === idx,
+    );
+    return {
+      id: `photon-${p.osm_type ?? ''}${p.osm_id ?? i}`,
+      name,
+      subtitle: parts.join(', '),
+      latitude: f.geometry.coordinates[1],
+      longitude: f.geometry.coordinates[0],
+    };
+  });
+}
+
+async function searchNominatim(query: string): Promise<PlaceResult[]> {
+  const data = await fetchJson<{ place_id: number; lat: string; lon: string; name?: string; display_name: string }[]>(
+    `${NOMINATIM}/search?format=jsonv2&limit=8&viewbox=79.4,10.0,82.1,5.8&q=${encodeURIComponent(query)}`,
+  );
+  return data.map((r) => {
+    const pieces = r.display_name.split(',').map((s) => s.trim());
+    return {
+      id: `nominatim-${r.place_id}`,
+      name: r.name || pieces[0],
+      subtitle: pieces.slice(1, 4).join(', '),
+      latitude: parseFloat(r.lat),
+      longitude: parseFloat(r.lon),
+    };
+  });
+}
+
+
+
+export async function searchPlaces(query: string): Promise<PlaceResult[]> {
+  const [photon, nominatim] = await Promise.allSettled([searchPhoton(query), searchNominatim(query)]);
+
+  if (photon.status === 'rejected' && nominatim.status === 'rejected') {
+    throw photon.reason;
+  }
+
+  const merged = [
+    ...(photon.status === 'fulfilled' ? photon.value : []),
+    ...(nominatim.status === 'fulfilled' ? nominatim.value : []),
+  ];
+
+
+  const seen = new Set<string>();
+  return merged
+    .filter((r) => {
+      const key = `${r.name.toLowerCase()}|${r.latitude.toFixed(2)}|${r.longitude.toFixed(2)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 10);
+}
+
+
