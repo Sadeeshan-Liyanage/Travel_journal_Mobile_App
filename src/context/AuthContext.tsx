@@ -12,9 +12,9 @@ import { auth } from '../config/firebase';
 
 interface AuthContextValue {
   user: User | null;
-  /** true until Firebase has restored the saved session */
+
   initializing: boolean;
-  /** true while a login/register request is running */
+
   busy: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<boolean>;
@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [initializing, setInitializing] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // updateProfile mutates the same User object, so we bump this to re-render consumers.
+
   const [profileVersion, setProfileVersion] = useState(0);
 
   useEffect(() => {
@@ -113,7 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({ user, initializing, busy, error, login, register, logout, resetPassword, clearError }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [user, initializing, busy, error, profileVersion, login, register, logout, resetPassword, clearError],
   );
 

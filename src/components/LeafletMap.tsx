@@ -94,7 +94,7 @@ function buildHtml(mode: 'view' | 'pick', isDark: boolean, c: Palette) {
     popupAnchor: [0, -36]
   });
 
-  // ---- view mode: many markers ----
+
   var layer = L.layerGroup().addTo(map);
 
   window.setMarkers = function (list) {
@@ -127,7 +127,7 @@ function buildHtml(mode: 'view' | 'pick', isDark: boolean, c: Palette) {
     else if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [60, 60], animate: true });
   };
 
-  // ---- pick mode: a single draggable-by-tap pin ----
+
   var pin = null;
 
   window.setPin = function (lat, lng, zoom) {
@@ -159,8 +159,8 @@ const LeafletMap = forwardRef<LeafletMapHandle, Props>(function LeafletMap(
   ref,
 ) {
   const { colors, isDark } = useTheme();
-  // react-native-webview's typings default its generic to `undefined`, which collapses the props to `never`.
-  // Passing `object` explicitly fixes the TypeScript error.
+
+  
   const webRef = useRef<WebView<object>>(null);
   const readyRef = useRef(false);
   const pinRef = useRef<Coords | null>(initialPin);
@@ -169,7 +169,7 @@ const LeafletMap = forwardRef<LeafletMapHandle, Props>(function LeafletMap(
   handlers.current = { onPick, onOpenMarker };
   markersRef.current = markers;
 
-  // The page is rebuilt only when the theme changes; data is sent in afterwards.
+
   const html = useMemo(() => buildHtml(mode, isDark, colors), [mode, isDark, colors]);
 
   const run = useCallback((js: string) => {
@@ -192,7 +192,7 @@ const LeafletMap = forwardRef<LeafletMapHandle, Props>(function LeafletMap(
     [run],
   );
 
-  // Keep markers in sync when entries change (new / edited / deleted memories).
+
   useEffect(() => {
     if (mode === 'view') run(`window.setMarkers(${safeJson(markers)});`);
   }, [markers, mode, run]);
@@ -226,7 +226,7 @@ const LeafletMap = forwardRef<LeafletMapHandle, Props>(function LeafletMap(
   return (
     <WebView<object>
       ref={webRef}
-      // a reload (theme change) means the page must announce READY again
+
       onLoadStart={() => {
         readyRef.current = false;
       }}

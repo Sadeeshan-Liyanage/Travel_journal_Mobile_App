@@ -34,7 +34,7 @@ export default function ProfileScreen() {
     isReminderEnabled().then(setReminder);
   }, []);
 
-  // Dashboard numbers, calculated from the entries list.
+
   const stats = useMemo(() => {
     const now = new Date();
     const countries = new Set<string>();

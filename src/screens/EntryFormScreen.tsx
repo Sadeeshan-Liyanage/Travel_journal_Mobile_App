@@ -21,13 +21,14 @@ import LocationPickerModal from '../components/LocationPickerModal';
 import { Place } from '../types';
 import { pickPhotos, takePhoto } from '../services/imageService';
 import { getCurrentPlace } from '../services/locationService';
+import { showLocationAlert } from '../utils/locationAlert';
 import { Palette, radius } from '../theme';
 import { useTheme } from '../context/ThemeContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EntryForm'>;
 
 const MAX_PHOTOS = 5;
-// Firestore documents are limited to 1 MB, so keep a safety margin for the photos.
+
 const MAX_PHOTO_CHARS = 900_000;
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
@@ -86,7 +87,7 @@ export default function EntryFormScreen({ navigation, route }: Props) {
     try {
       setPlace(await getCurrentPlace());
     } catch (e) {
-      Alert.alert('Location', messageOf(e));
+      showLocationAlert(e);
     } finally {
       setLocBusy(false);
     }

@@ -17,6 +17,7 @@ import LeafletMap, { LeafletMapHandle } from './LeafletMap';
 import { Place } from '../types';
 import { Coords, getCurrentPlace, placeFromCoords, searchPlace } from '../services/locationService';
 import { useTheme } from '../context/ThemeContext';
+import { showLocationAlert } from '../utils/locationAlert';
 import { Palette, radius, shadow } from '../theme';
 
 interface Props {
@@ -37,7 +38,7 @@ export default function LocationPickerModal({ visible, initial, onClose, onConfi
   const [locating, setLocating] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  // Every time the picker opens, start from the entry's current place (if any).
+
   useEffect(() => {
     if (visible) {
       setSelected(initial ? { latitude: initial.latitude, longitude: initial.longitude } : null);
@@ -74,7 +75,7 @@ export default function LocationPickerModal({ visible, initial, onClose, onConfi
       const place = await getCurrentPlace();
       showPin({ latitude: place.latitude, longitude: place.longitude }, 15);
     } catch (e) {
-      Alert.alert('Location', e instanceof Error ? e.message : 'Could not get your location.');
+      showLocationAlert(e);
     } finally {
       setLocating(false);
     }

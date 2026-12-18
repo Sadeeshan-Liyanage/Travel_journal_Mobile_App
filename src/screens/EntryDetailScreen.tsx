@@ -10,6 +10,8 @@ import { getCoordsIfAllowed } from '../services/locationService';
 import { Palette, radius } from '../theme';
 import { useTheme } from '../context/ThemeContext';
 import { distanceKm, formatDistance } from '../utils/distance';
+import { showLocationAlert } from '../utils/locationAlert';
+import PhotoViewer from '../components/PhotoViewer';
 import { formatDateTime } from '../utils/format';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EntryDetail'>;
@@ -24,6 +26,7 @@ export default function EntryDetailScreen({ navigation, route }: Props) {
   const place = entry?.place ?? null;
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   const [distance, setDistance] = useState<number | null>(null);
   const [locating, setLocating] = useState(false);
@@ -34,9 +37,9 @@ export default function EntryDetailScreen({ navigation, route }: Props) {
     try {
       const me = await getCoordsIfAllowed(ask);
       if (me) setDistance(distanceKm(me, place));
-      else if (ask) Alert.alert('Location', 'Allow location access to see how far this place is.');
-    } catch {
-      if (ask) Alert.alert('Location', 'Could not get your current location.');
+    } catch (e) {
+      // automatic checks stay silent; a tap from the user gets a helpful message
+      if (ask) showLocationAlert(e);
     } finally {
       setLocating(false);
     }
@@ -91,9 +94,17 @@ export default function EntryDetailScreen({ navigation, route }: Props) {
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             keyExtractor={(_, i) => String(i)}
-            renderItem={({ item }) => <Image source={{ uri: item }} style={{ width, height: 280 }} resizeMode="cover" />}
+            renderItem={({ item, index }) => (
+              <Pressable onPress={() => setViewerIndex(index)} accessibilityLabel="View photo full screen">
+                <Image source={{ uri: item }} style={{ width, height: 280 }} resizeMode="cover" />
+              </Pressable>
+            )}
             onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
           />
+          <View style={styles.expand} pointerEvents="none">
+            <Ionicons name="expand-outline" size={16} color="#fff" />
+            <Text style={styles.expandText}>Tap to view</Text>
+          </View>
           {entry.photos.length > 1 && (
             <View style={styles.dots}>
               {entry.photos.map((_, i) => (
@@ -107,6 +118,13 @@ export default function EntryDetailScreen({ navigation, route }: Props) {
           <Ionicons name="image-outline" size={48} color={colors.muted} />
         </View>
       )}
+
+      <PhotoViewer
+        visible={viewerIndex !== null}
+        photos={entry.photos}
+        initialIndex={viewerIndex ?? 0}
+        onClose={() => setViewerIndex(null)}
+      />
 
       <View style={styles.body}>
         <View style={styles.titleRow}>
@@ -165,6 +183,8 @@ export default function EntryDetailScreen({ navigation, route }: Props) {
 const makeStyles = (colors: Palette) =>
   StyleSheet.create({
   photo: { width: '100%', height: 280 },
+  expand: { position: 'absolute', top: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14 },
+  expandText: { color: '#fff', fontSize: 12, fontWeight: '600' },
   dots: { position: 'absolute', bottom: 34, alignSelf: 'center', flexDirection: 'row', gap: 6 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.55)' },
   dotActive: { backgroundColor: '#fff', width: 18 },
