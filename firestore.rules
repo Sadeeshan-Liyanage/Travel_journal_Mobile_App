@@ -1,9 +1,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Every user can only read/write their own entries.
-    match /users/{uid}/entries/{entryId} {
+    // Every user can only read/write their own profile and entries.
+    match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      match /entries/{entryId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
     }
   }
 }

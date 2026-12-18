@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,12 +7,15 @@ import { AuthStackParamList } from '../navigation/types';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/Button';
 import Input from '../components/Input';
-import { colors } from '../theme';
+import { Palette } from '../theme';
+import { useTheme } from '../context/ThemeContext';
 import { isValidEmail } from '../utils/format';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 export default function LoginScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { login, busy, error, clearError, resetPassword } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,7 +44,7 @@ export default function LoginScreen({ navigation }: Props) {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View style={styles.logo}>
-            <Ionicons name="earth" size={44} color="#fff" />
+            <Ionicons name="earth" size={44} color={colors.onPrimary} />
           </View>
           <Text style={styles.title}>Travel Journal</Text>
           <Text style={styles.subtitle}>Capture places, photos and memories.</Text>
@@ -96,7 +99,8 @@ export default function LoginScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   container: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   logo: {
@@ -114,5 +118,3 @@ const styles = StyleSheet.create({
   link: { color: colors.primary, fontWeight: '600' },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 28 },
 });
-
-

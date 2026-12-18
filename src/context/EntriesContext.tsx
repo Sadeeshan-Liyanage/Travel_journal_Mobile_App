@@ -29,8 +29,7 @@ export function EntriesProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-
-
+  // Real-time listener: Firestore pushes every change, so the UI never needs manual refetching.
   useEffect(() => {
     if (!uid) {
       setEntries([]);
@@ -102,5 +101,3 @@ export function useEntries() {
   if (!ctx) throw new Error('useEntries must be used inside <EntriesProvider>');
   return ctx;
 }
-
-

@@ -13,4 +13,5 @@ export type RootStackParamList = {
   Tabs: undefined;
   EntryDetail: { id: string };
   EntryForm: { id?: string } | undefined;
+  Settings: undefined;
 };

@@ -7,12 +7,14 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, TabParamList } from '../navigation/types';
 import { useAuth } from '../context/AuthContext';
+import { useProfile } from '../context/ProfileContext';
 import { useEntries } from '../context/EntriesContext';
 import EntryCard from '../components/EntryCard';
 import EmptyState from '../components/EmptyState';
 import Loading from '../components/Loading';
 import { JournalEntry } from '../types';
-import { colors, shadow } from '../theme';
+import { Palette, shadow } from '../theme';
+import { useTheme } from '../context/ThemeContext';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<TabParamList, 'Journal'>,
@@ -20,7 +22,10 @@ type Props = CompositeScreenProps<
 >;
 
 export default function HomeScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user } = useAuth();
+  const { displayName } = useProfile();
   const { entries, loading, error, toggleFavorite } = useEntries();
   const [search, setSearch] = useState('');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -46,15 +51,27 @@ export default function HomeScreen({ navigation }: Props) {
     [openEntry, onFavorite],
   );
 
-  const firstName = user?.displayName?.split(' ')[0] ?? 'traveller';
+  const firstName = displayName.split(' ')[0] || 'traveller';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.hello}>Hello, {firstName} 👋</Text>
-        <Text style={styles.sub}>
-          {entries.length} {entries.length === 1 ? 'memory' : 'memories'} saved
-        </Text>
+        <View style={styles.topRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.hello}>Hello, {firstName} 👋</Text>
+            <Text style={styles.sub}>
+              {entries.length} {entries.length === 1 ? 'memory' : 'memories'} saved
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => navigation.navigate('Settings')}
+            style={styles.gear}
+            hitSlop={8}
+            accessibilityLabel="Settings"
+          >
+            <Ionicons name="settings-outline" size={22} color={colors.text} />
+          </Pressable>
+        </View>
 
         <View style={styles.searchRow}>
           <View style={styles.search}>
@@ -108,15 +125,27 @@ export default function HomeScreen({ navigation }: Props) {
       )}
 
       <Pressable style={styles.fab} onPress={() => navigation.navigate('EntryForm')} accessibilityLabel="Add entry">
-        <Ionicons name="add" size={30} color="#fff" />
+        <Ionicons name="add" size={30} color={colors.onPrimary} />
       </Pressable>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 },
+  topRow: { flexDirection: 'row', alignItems: 'center' },
+  gear: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   hello: { fontSize: 24, fontWeight: '800', color: colors.text },
   sub: { fontSize: 13, color: colors.muted, marginTop: 2 },
   searchRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
@@ -157,5 +186,3 @@ const styles = StyleSheet.create({
     ...shadow,
   },
 });
-
-

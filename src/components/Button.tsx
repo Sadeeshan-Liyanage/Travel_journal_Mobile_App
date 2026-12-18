@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius } from '../theme';
+import { Palette, radius } from '../theme';
+import { useTheme } from '../context/ThemeContext';
 
 interface Props {
   title: string;
@@ -14,9 +15,11 @@ interface Props {
 }
 
 export default function Button({ title, onPress, variant = 'primary', loading, disabled, icon, style }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const isOutline = variant === 'outline';
   const bg = variant === 'danger' ? colors.danger : isOutline ? 'transparent' : colors.primary;
-  const fg = isOutline ? colors.primary : '#fff';
+  const fg = variant === 'danger' ? '#fff' : isOutline ? colors.primary : colors.onPrimary;
 
   return (
     <Pressable
@@ -42,7 +45,8 @@ export default function Button({ title, onPress, variant = 'primary', loading, d
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
   base: {
     flexDirection: 'row',
     alignItems: 'center',

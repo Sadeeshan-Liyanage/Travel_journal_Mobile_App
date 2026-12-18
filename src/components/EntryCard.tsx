@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { JournalEntry } from '../types';
-import { colors, radius, shadow } from '../theme';
+import { Palette, radius, shadow } from '../theme';
+import { useTheme } from '../context/ThemeContext';
 import { formatDate } from '../utils/format';
 
 interface Props {
@@ -11,12 +12,23 @@ interface Props {
   onToggleFavorite: (id: string) => void;
 }
 
-
+// React.memo + stable callbacks from the parent = only changed cards re-render.
 function EntryCard({ entry, onPress, onToggleFavorite }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const cover = entry.photos[0];
   return (
     <Pressable onPress={() => onPress(entry.id)} style={({ pressed }) => [styles.card, pressed && { opacity: 0.9 }]}>
-      {entry.photoUri ? (
-        <Image source={{ uri: entry.photoUri }} style={styles.photo} />
+      {cover ? (
+        <View>
+          <Image source={{ uri: cover }} style={styles.photo} />
+          {entry.photos.length > 1 && (
+            <View style={styles.badge}>
+              <Ionicons name="images" size={11} color="#fff" />
+              <Text style={styles.badgeText}>{entry.photos.length}</Text>
+            </View>
+          )}
+        </View>
       ) : (
         <View style={[styles.photo, styles.noPhoto]}>
           <Ionicons name="image-outline" size={28} color={colors.muted} />
@@ -56,7 +68,8 @@ function EntryCard({ entry, onPress, onToggleFavorite }: Props) {
 
 export default React.memo(EntryCard);
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
   card: {
     flexDirection: 'row',
     backgroundColor: colors.card,
@@ -66,6 +79,18 @@ const styles = StyleSheet.create({
     ...shadow,
   },
   photo: { width: 86, height: 86, borderRadius: radius.sm },
+  badge: {
+    position: 'absolute',
+    bottom: 5,
+    right: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  badgeText: { color: '#fff', fontSize: 11, fontWeight: '700', marginLeft: 3 },
   noPhoto: { backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, marginLeft: 12, marginRight: 24 },
   title: { fontSize: 16, fontWeight: '700', color: colors.text },
@@ -75,6 +100,3 @@ const styles = StyleSheet.create({
   date: { fontSize: 11, color: colors.muted, marginTop: 4 },
   heart: { position: 'absolute', top: 10, right: 10 },
 });
-
-
-

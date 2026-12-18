@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme';
+import { Palette } from '../theme';
+import { useTheme } from '../context/ThemeContext';
 
 interface Props {
   icon: keyof typeof Ionicons.glyphMap;
@@ -10,6 +11,8 @@ interface Props {
 }
 
 export default function EmptyState({ icon, title, message }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.wrap}>
       <View style={styles.circle}>
@@ -21,7 +24,8 @@ export default function EmptyState({ icon, title, message }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
   wrap: { alignItems: 'center', paddingHorizontal: 32, paddingVertical: 48 },
   circle: {
     width: 80,

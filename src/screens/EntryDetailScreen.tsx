@@ -1,20 +1,52 @@
-import React from 'react';
-import { Alert, Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState, useMemo } from 'react';
+import { ActivityIndicator, Alert, FlatList, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/types';
 import { useEntries } from '../context/EntriesContext';
 import Button from '../components/Button';
 import EmptyState from '../components/EmptyState';
-import { colors, radius } from '../theme';
+import { getCoordsIfAllowed } from '../services/locationService';
+import { Palette, radius } from '../theme';
+import { useTheme } from '../context/ThemeContext';
+import { distanceKm, formatDistance } from '../utils/distance';
 import { formatDateTime } from '../utils/format';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EntryDetail'>;
+type TravelMode = 'driving' | 'walking' | 'transit';
 
 export default function EntryDetailScreen({ navigation, route }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { id } = route.params;
   const { getEntry, removeEntry, toggleFavorite } = useEntries();
   const entry = getEntry(id);
+  const place = entry?.place ?? null;
+  const { width } = useWindowDimensions();
+  const [page, setPage] = useState(0);
+
+  const [distance, setDistance] = useState<number | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  const calcDistance = async (ask: boolean) => {
+    if (!place) return;
+    setLocating(true);
+    try {
+      const me = await getCoordsIfAllowed(ask);
+      if (me) setDistance(distanceKm(me, place));
+      else if (ask) Alert.alert('Location', 'Allow location access to see how far this place is.');
+    } catch {
+      if (ask) Alert.alert('Location', 'Could not get your current location.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // If location permission is already granted, show the distance automatically.
+  useEffect(() => {
+    if (place) void calcDistance(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place?.latitude, place?.longitude]);
 
   if (!entry) {
     return <EmptyState icon="alert-circle-outline" title="Entry not found" message="It may have been deleted." />;
@@ -33,16 +65,43 @@ export default function EntryDetailScreen({ navigation, route }: Props) {
       },
     ]);
 
-  const openInMaps = () => {
-    if (!entry.place) return;
-    const { latitude, longitude } = entry.place;
-    Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`);
+  // No origin is sent, so Google Maps starts the route from the phone's current location.
+  const openDirections = (mode: TravelMode) => {
+    if (!place) return;
+    Linking.openURL(
+      `https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}&travelmode=${mode}`,
+    ).catch(() => Alert.alert('Error', 'Could not open Google Maps.'));
   };
+
+  const chooseMode = () =>
+    Alert.alert('Get directions', 'How will you travel?', [
+      { text: 'Driving', onPress: () => openDirections('driving') },
+      { text: 'Walking', onPress: () => openDirections('walking') },
+      { text: 'Public transport', onPress: () => openDirections('transit') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
-      {entry.photoUri ? (
-        <Image source={{ uri: entry.photoUri }} style={styles.photo} resizeMode="cover" />
+      {entry.photos.length > 0 ? (
+        <View>
+          <FlatList
+            data={entry.photos}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(_, i) => String(i)}
+            renderItem={({ item }) => <Image source={{ uri: item }} style={{ width, height: 280 }} resizeMode="cover" />}
+            onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+          />
+          {entry.photos.length > 1 && (
+            <View style={styles.dots}>
+              {entry.photos.map((_, i) => (
+                <View key={i} style={[styles.dot, i === page && styles.dotActive]} />
+              ))}
+            </View>
+          )}
+        </View>
       ) : (
         <View style={[styles.photo, styles.noPhoto]}>
           <Ionicons name="image-outline" size={48} color={colors.muted} />
@@ -61,20 +120,41 @@ export default function EntryDetailScreen({ navigation, route }: Props) {
         </View>
         <Text style={styles.date}>{formatDateTime(entry.createdAt)}</Text>
 
-        {!!entry.place && (
+        {!!place && (
           <View style={styles.placeBox}>
-            <Ionicons name="location" size={20} color={colors.primary} />
-            <Text style={styles.placeText}>
-              {entry.place.address || `${entry.place.latitude.toFixed(4)}, ${entry.place.longitude.toFixed(4)}`}
-            </Text>
+            <View style={styles.placeRow}>
+              <Ionicons name="location" size={20} color={colors.primary} />
+              <Text style={styles.placeText}>
+                {place.address || `${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}`}
+              </Text>
+            </View>
+
+            <View style={styles.distanceRow}>
+              {locating ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : distance !== null ? (
+                <>
+                  <Ionicons name="walk-outline" size={16} color={colors.primaryDark} />
+                  <Text style={styles.distanceText}>About {formatDistance(distance)} from you (straight line)</Text>
+                  <Pressable onPress={() => calcDistance(true)} hitSlop={10}>
+                    <Ionicons name="refresh" size={16} color={colors.primary} style={{ marginLeft: 8 }} />
+                  </Pressable>
+                </>
+              ) : (
+                <Pressable onPress={() => calcDistance(true)} style={styles.distanceRow}>
+                  <Ionicons name="navigate-circle-outline" size={18} color={colors.primary} />
+                  <Text style={[styles.distanceText, { color: colors.primary }]}>Show distance from my location</Text>
+                </Pressable>
+              )}
+            </View>
           </View>
         )}
 
         {!!entry.description && <Text style={styles.desc}>{entry.description}</Text>}
 
         <View style={styles.actions}>
-          {!!entry.place && <Button title="Open in Maps" icon="map-outline" variant="outline" onPress={openInMaps} />}
-          <Button title="Edit" icon="create-outline" onPress={() => navigation.navigate('EntryForm', { id })} />
+          {!!place && <Button title="Get directions" icon="navigate" onPress={chooseMode} />}
+          <Button title="Edit" icon="create-outline" variant="outline" onPress={() => navigation.navigate('EntryForm', { id })} />
           <Button title="Delete" icon="trash-outline" variant="danger" onPress={onDelete} />
         </View>
       </View>
@@ -82,8 +162,12 @@ export default function EntryDetailScreen({ navigation, route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
   photo: { width: '100%', height: 280 },
+  dots: { position: 'absolute', bottom: 34, alignSelf: 'center', flexDirection: 'row', gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.55)' },
+  dotActive: { backgroundColor: '#fff', width: 18 },
   noPhoto: { backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   body: {
     marginTop: -24,
@@ -96,14 +180,15 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 24, fontWeight: '800', color: colors.text, marginRight: 12 },
   date: { fontSize: 13, color: colors.muted, marginTop: 4 },
   placeBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
     backgroundColor: colors.primarySoft,
     borderRadius: radius.md,
     padding: 12,
     marginTop: 16,
   },
+  placeRow: { flexDirection: 'row', alignItems: 'center' },
   placeText: { flex: 1, marginLeft: 8, color: colors.primaryDark, fontWeight: '600' },
+  distanceRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  distanceText: { marginLeft: 6, fontSize: 13, color: colors.primaryDark },
   desc: { fontSize: 16, lineHeight: 24, color: colors.text, marginTop: 18 },
   actions: { marginTop: 28, gap: 10 },
 });

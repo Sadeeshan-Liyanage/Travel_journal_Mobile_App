@@ -18,8 +18,7 @@ export async function isReminderEnabled(): Promise<boolean> {
   return (await AsyncStorage.getItem(KEY)) === '1';
 }
 
-
-
+/** Schedules a local notification every day at the given time (default 8 PM). */
 export async function enableDailyReminder(hour = 20, minute = 0): Promise<boolean> {
   let { status } = await Notifications.getPermissionsAsync();
   if (status !== 'granted') {
@@ -55,4 +54,3 @@ export async function disableDailyReminder() {
   await Notifications.cancelAllScheduledNotificationsAsync();
   await AsyncStorage.setItem(KEY, '0');
 }
-

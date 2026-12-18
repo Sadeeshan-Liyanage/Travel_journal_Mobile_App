@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius } from '../theme';
+import { Palette, radius } from '../theme';
+import { useTheme } from '../context/ThemeContext';
 
 interface Props extends TextInputProps {
   label: string;
@@ -10,6 +11,8 @@ interface Props extends TextInputProps {
 }
 
 export default function Input({ label, error, isPassword, style, ...rest }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [hidden, setHidden] = useState(true);
 
   return (
@@ -34,7 +37,8 @@ export default function Input({ label, error, isPassword, style, ...rest }: Prop
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
   wrap: { marginBottom: 14 },
   label: { fontSize: 13, fontWeight: '600', color: colors.text, marginBottom: 6 },
   field: {
@@ -50,5 +54,3 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 48, fontSize: 16, color: colors.text },
   error: { color: colors.danger, fontSize: 12, marginTop: 4 },
 });
-
-
