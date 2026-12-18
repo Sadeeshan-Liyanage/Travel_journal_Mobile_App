@@ -1,3 +1,4 @@
+import { PermissionsAndroid, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Place } from '../types';
@@ -17,9 +18,7 @@ export interface PlaceResult extends Coords {
 
 
 
-
 export type LocationErrorCode = 'permission' | 'blocked' | 'services-off' | 'unavailable';
-
 
 export class LocationError extends Error {
   code: LocationErrorCode;
@@ -28,10 +27,6 @@ export class LocationError extends Error {
     this.code = code;
   }
 }
-
-
-const appName = () =>
-  Constants.executionEnvironment === ExecutionEnvironment.StoreClient ? 'Expo Go' : 'Travel Journal';
 
 async function ensurePermission() {
   let perm = await Location.getForegroundPermissionsAsync();
@@ -48,36 +43,54 @@ const withTimeout = <T,>(promise: Promise<T>, ms: number) =>
 export async function getCurrentCoords(): Promise<Coords> {
   const perm = await ensurePermission();
 
-  if (perm.granted && !(await Location.hasServicesEnabledAsync())) {
+
+  let phoneSays: boolean | null = null;
+  if (Platform.OS === 'android') {
+    try {
+      phoneSays =
+        (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION)) ||
+        (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION));
+    } catch {
+      phoneSays = null;
+    }
+  }
+  const allowed = perm.granted || phoneSays === true;
+
+  if (allowed && !(await Location.hasServicesEnabledAsync())) {
     throw new LocationError('services-off', 'Location (GPS) is turned off on your phone. Turn it on and try again.');
   }
 
+  let reason = '';
   try {
 
     const pos = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), 15000);
     return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-  } catch {
+  } catch (e) {
+    reason = e instanceof Error ? e.message : String(e);
     try {
       const last = await Location.getLastKnownPositionAsync();
       if (last) return { latitude: last.coords.latitude, longitude: last.coords.longitude };
     } catch {
 
     }
-    if (!perm.granted) {
-      const details = `(status: ${perm.status}, can ask again: ${perm.canAskAgain ? 'yes' : 'no'})`;
-      throw perm.canAskAgain
-        ? new LocationError('permission', `Location permission was not given. Please allow it. ${details}`)
-        : new LocationError(
-            'blocked',
-            `Location is blocked for "${appName()}". Open Settings, then Permissions, then Location, and allow it for "${appName()}". ${details}`,
-          );
-    }
-    throw new LocationError('unavailable', 'Could not get your position. Check that GPS is on and try again.');
   }
+
+  const details =
+    `(permission: ${perm.status}, can ask again: ${perm.canAskAgain ? 'yes' : 'no'}, ` +
+    `phone says: ${phoneSays === null ? 'unknown' : phoneSays ? 'allowed' : 'not allowed'}, ` +
+    `running in: ${Constants.executionEnvironment}, error: ${reason})`;
+
+  if (!allowed) {
+    throw perm.canAskAgain
+      ? new LocationError('permission', `Location permission was not given. Please allow it. ${details}`)
+      : new LocationError(
+          'blocked',
+          `Location is blocked for the app that is running now. Tap Open settings and allow Location there. ${details}`,
+        );
+  }
+
+  throw new LocationError('unavailable', `Could not get your position. ${details}`);
 }
-
-
-
 
 
 
@@ -95,7 +108,6 @@ export async function getCoordsIfAllowed(ask = false): Promise<Coords | null> {
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 const PHOTON = 'https://photon.komoot.io/api/';
-
 
 
 const HEADERS = { 'User-Agent': 'TravelJournal/1.0 (student coursework app)', 'Accept-Language': 'en' };
@@ -118,7 +130,6 @@ interface Locality {
 }
 
 
-
 async function lookupLocality(latitude: number, longitude: number): Promise<Locality> {
   try {
     const data = await fetchJson<{ address?: Record<string, string> }>(
@@ -130,13 +141,11 @@ async function lookupLocality(latitude: number, longitude: number): Promise<Loca
     if (locality || a.country) return { locality, country: a.country };
   } catch {
 
-
   }
   try {
     const [geo] = await Location.reverseGeocodeAsync({ latitude, longitude });
     if (geo) return { locality: geo.city ?? geo.district ?? geo.subregion ?? undefined, country: geo.country ?? undefined };
   } catch {
-
 
   }
   return {};
@@ -160,8 +169,6 @@ export async function getCurrentPlace(): Promise<Place> {
 
 
 
-
-
 const BIAS = { lat: 7.8731, lon: 80.7718 };
 
 interface PhotonFeature {
@@ -179,7 +186,6 @@ interface PhotonFeature {
     country?: string;
   };
 }
-
 
 
 async function searchPhoton(query: string): Promise<PlaceResult[]> {
@@ -243,5 +249,3 @@ export async function searchPlaces(query: string): Promise<PlaceResult[]> {
     })
     .slice(0, 10);
 }
-
-
